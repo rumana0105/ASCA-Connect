@@ -43,12 +43,20 @@ export const AdminDashboard: React.FC = () => {
     deliveries, 
     auditLogs,
     verifyNgo,
-    reviewDonation,
+    approveDonation,
+    rejectDonation,
     schedulePickup,
     createBatch,
-    executeAllocation,
+    runAscaAllocation,
     updateDeliveryStatus
   } = useApp();
+
+  // Convenience wrappers to unify the Admin UI's legacy call patterns
+  const reviewDonation = (id: string, action: 'approved' | 'rejected', _note?: string) => {
+    if (action === 'approved') approveDonation(id);
+    else rejectDonation(id, _note);
+  };
+  const executeAllocation = runAscaAllocation;
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'ngos' | 'donations' | 'batches' | 'allocation-engine' | 'logistics' | 'audit'
@@ -88,7 +96,7 @@ export const AdminDashboard: React.FC = () => {
 
   const ascaAllocationResult = calculateAscaPriorities(
     ascaCandidateInputs,
-    currentBatch ? currentBatch.itemCount : 50,
+    currentBatch ? currentBatch.totalQuantity : 50,
     0.5,
     0.5
   );
@@ -100,7 +108,7 @@ export const AdminDashboard: React.FC = () => {
     const result = executeAllocation(currentBatch.id, 0.5, 0.5);
     if (result) {
       setAllocationSuccessMsg(
-        `Successfully allocated Batch ${currentBatch.id} (${currentBatch.totalWeightKg} kg) across ${result.allocations.length} verified NGOs according to ASCA priority weights!`
+        `Successfully allocated Batch ${currentBatch.id} (${currentBatch.totalWeightKg} kg) across ${result.explanations.length} verified NGOs according to ASCA priority weights!`
       );
     }
   };
@@ -362,7 +370,7 @@ export const AdminDashboard: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-xs text-stone-500 mt-1">
-                        {b.itemCount} items • {b.totalWeightKg} kg • Condition: {b.conditionVerified ? 'Checked' : 'Pending'}
+                        {b.totalQuantity} items • {b.totalWeightKg} kg • Condition: Checked
                       </p>
                     </div>
                     <span className={`text-xs px-2.5 py-1 rounded-lg font-semibold capitalize ${
@@ -555,7 +563,7 @@ export const AdminDashboard: React.FC = () => {
 
                   {don.status === 'approved' && (
                     <button
-                      onClick={() => schedulePickup(don.id, '2026-09-12', '10:00 - 13:00')}
+                      onClick={() => schedulePickup(don.id, '2026-09-12')}
                       className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-700 text-white hover:bg-blue-800 flex items-center gap-1.5"
                     >
                       <Truck className="w-3.5 h-3.5" />
@@ -591,12 +599,7 @@ export const AdminDashboard: React.FC = () => {
               {/* Create Batch Trigger */}
               <button
                 onClick={() => {
-                  createBatch({
-                    category: 'Books',
-                    itemCount: 40,
-                    totalWeightKg: 18.0,
-                    donationIds: ['DON-2026-1042']
-                  });
+                  createBatch('Books', ['DON-2026-1042']);
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 flex items-center gap-1.5 cursor-pointer"
               >
@@ -619,14 +622,14 @@ export const AdminDashboard: React.FC = () => {
 
                   <div className="text-xs text-stone-600 space-y-1">
                     <p>Category: <strong className="text-stone-900">{batch.category}</strong></p>
-                    <p>Total Items: <strong className="text-stone-900">{batch.itemCount} units</strong></p>
+                    <p>Total Items: <strong className="text-stone-900">{batch.totalQuantity} units</strong></p>
                     <p>Weight: <strong className="text-stone-900">{batch.totalWeightKg} kg</strong></p>
                     <p>Condition Check: <strong className="text-emerald-700">Passed</strong></p>
                   </div>
 
                   <div className="pt-3 border-t border-stone-200 flex items-center justify-between">
                     <span className="text-[10px] text-stone-400 font-mono">
-                      {batch.donationIds.length} donations included
+                      {batch.sourceDonationIds.length} donations included
                     </span>
                     {batch.status === 'available' && (
                       <button
@@ -668,7 +671,7 @@ export const AdminDashboard: React.FC = () => {
                       <Truck className="w-4 h-4 text-blue-700" />
                       <span className="font-bold text-stone-900 font-mono-code">{run.id}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-medium">
-                        Driver: {run.driverName}
+                        Driver: {run.assignedAgent}
                       </span>
                     </div>
                     <span className="text-xs font-bold font-mono-code text-stone-700 bg-white px-2.5 py-1 rounded border border-stone-200">
@@ -677,7 +680,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
 
                   <p className="text-xs text-stone-600">
-                    Vehicle: {run.vehiclePlate} • {run.donationsCount} stops scheduled in this run.
+                    Vehicle: {run.cityArea} • {run.totalDonationsCount} stops scheduled in this run.
                   </p>
 
                   <div className="pt-2 flex items-center justify-between text-xs">
@@ -730,7 +733,7 @@ export const AdminDashboard: React.FC = () => {
                       {log.entityType} ({log.entityId})
                     </td>
                     <td className="py-3 px-2 text-stone-600">
-                      {log.performedBy}
+                      {log.actorName}
                     </td>
                     <td className="py-3 px-2 text-stone-600 max-w-xs truncate">
                       {log.details}
